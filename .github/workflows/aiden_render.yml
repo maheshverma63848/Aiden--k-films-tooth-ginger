@@ -9,11 +9,11 @@ on:
         options:
           - gate_stills
           - full_render
-        default: gate_stills
+        default: full_render
       blender_version:
         description: "Blender version"
         required: false
-        default: "5.2.0"
+        default: "5.2.3"
       release_tag:
         description: "GitHub Release tag for final MP4"
         required: false
@@ -43,12 +43,24 @@ jobs:
         with:
           path: ~/blender
           key: blender-${{ inputs.blender_version }}-linux-x64
-      - if: steps.cache-blender.outputs.cache-hit != 'true'
+      - name: Download Blender (mirror fallback)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/blender
           VER="${{ inputs.blender_version }}"
           MINOR="${VER%.*}"
-          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          FILE="blender-${VER}-linux-x64.tar.xz"
+          for BASE in \
+            "https://mirror.clarkson.edu/blender/release/Blender${MINOR}" \
+            "https://mirror.blender.org/release/Blender${MINOR}" \
+            "https://download.blender.org/release/Blender${MINOR}"; do
+            echo "Trying $BASE/$FILE ..."
+            if curl -fsSL -A "Mozilla/5.0" --retry 3 --retry-delay 5 "$BASE/$FILE" -o /tmp/blender.tar.xz; then
+              echo "Downloaded from $BASE/$FILE"
+              break
+            fi
+          done
+          test -s /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
           rm -f /tmp/blender.tar.xz
       - run: echo "$HOME/blender" >> $GITHUB_PATH
@@ -107,12 +119,24 @@ jobs:
         with:
           path: ~/blender
           key: blender-${{ inputs.blender_version }}-linux-x64
-      - if: steps.cache-blender.outputs.cache-hit != 'true'
+      - name: Download Blender (mirror fallback)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/blender
           VER="${{ inputs.blender_version }}"
           MINOR="${VER%.*}"
-          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          FILE="blender-${VER}-linux-x64.tar.xz"
+          for BASE in \
+            "https://mirror.clarkson.edu/blender/release/Blender${MINOR}" \
+            "https://mirror.blender.org/release/Blender${MINOR}" \
+            "https://download.blender.org/release/Blender${MINOR}"; do
+            echo "Trying $BASE/$FILE ..."
+            if curl -fsSL -A "Mozilla/5.0" --retry 3 --retry-delay 5 "$BASE/$FILE" -o /tmp/blender.tar.xz; then
+              echo "Downloaded from $BASE/$FILE"
+              break
+            fi
+          done
+          test -s /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
           rm -f /tmp/blender.tar.xz
       - run: echo "$HOME/blender" >> $GITHUB_PATH
@@ -182,12 +206,24 @@ jobs:
         with:
           path: ~/blender
           key: blender-${{ inputs.blender_version }}-linux-x64
-      - if: steps.cache-blender.outputs.cache-hit != 'true'
+      - name: Download Blender (mirror fallback)
+        if: steps.cache-blender.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/blender
           VER="${{ inputs.blender_version }}"
           MINOR="${VER%.*}"
-          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          FILE="blender-${VER}-linux-x64.tar.xz"
+          for BASE in \
+            "https://mirror.clarkson.edu/blender/release/Blender${MINOR}" \
+            "https://mirror.blender.org/release/Blender${MINOR}" \
+            "https://download.blender.org/release/Blender${MINOR}"; do
+            echo "Trying $BASE/$FILE ..."
+            if curl -fsSL -A "Mozilla/5.0" --retry 3 --retry-delay 5 "$BASE/$FILE" -o /tmp/blender.tar.xz; then
+              echo "Downloaded from $BASE/$FILE"
+              break
+            fi
+          done
+          test -s /tmp/blender.tar.xz
           tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
           rm -f /tmp/blender.tar.xz
       - uses: actions/download-artifact@v4
