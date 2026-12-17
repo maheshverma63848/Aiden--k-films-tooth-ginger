@@ -1,0 +1,240 @@
+name: "Aiden k films - Tooth Zinger Render"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Choose mode (gate_stills = preview, full_render = final MP4)"
+        type: choice
+        options:
+          - gate_stills
+          - full_render
+        default: gate_stills
+      blender_version:
+        description: "Blender version"
+        required: false
+        default: "5.2.0"
+      release_tag:
+        description: "GitHub Release tag for final MP4"
+        required: false
+        default: "tooth-zinger-v1"
+
+permissions:
+  contents: write
+
+jobs:
+  gate_stills:
+    if: ${{ inputs.mode == 'gate_stills' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP package
+        run: |
+          unzip -o Aiden_K_Films_Tooth_Zinger_GitHub_Actions_Package.zip
+          cp -r aiden_k_films_tooth_zinger/. .
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 fonts-dejavu-core fonts-noto-core
+          python3 -m pip install --quiet --upgrade pillow numpy scipy
+      - uses: actions/cache@v4
+        id: cache-blender
+        with:
+          path: ~/blender
+          key: blender-${{ inputs.blender_version }}-linux-x64
+      - if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          VER="${{ inputs.blender_version }}"
+          MINOR="${VER%.*}"
+          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+      - run: echo "$HOME/blender" >> $GITHUB_PATH
+      - name: Install MPFB2
+        run: |
+          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${{ inputs.blender_version }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
+          curl -fsSL --retry 5 "$MPFB_URL" -o /tmp/mpfb.zip
+          blender --command extension install-file -r user_default -e /tmp/mpfb.zip
+          rm -f /tmp/mpfb.zip
+          TARGET_DATA="$HOME/.config/blender/${{ inputs.blender_version }}/extensions/.user/blender_org/mpfb/data"
+          if [ ! -d "$TARGET_DATA/clothes/male_casualsuit06" ]; then
+            ASSETS_URL=$(curl -fsSL "https://api.github.com/repos/makehumancommunity/mpfb2/releases/latest" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d.get('assets',[]) if 'system_assets' in a['name'].lower() and a['name'].endswith('.zip')))")
+            curl -fsSL --retry 5 "$ASSETS_URL" -o /tmp/mpfb_assets.zip
+            mkdir -p "$TARGET_DATA"
+            unzip -q -o /tmp/mpfb_assets.zip -d "$TARGET_DATA"
+            rm -f /tmp/mpfb_assets.zip
+          fi
+      - name: Build & render gate stills
+        env:
+          WH3D_THREADS: "4"
+        run: |
+          python3 package/00_paint_tee.py
+          blender -b --factory-startup --python package/01_character.py
+          blender -b --python package/02_set.py
+          blender -b --python package/03_anatomy.py
+          blender -b --python package/04_animation.py
+          blender -b --python package/05_gate_stills.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate-stills
+          path: |
+            gate_stills/*.png
+            gate_stills/*.jpg
+            tex/tee_preview.jpg
+          retention-days: 14
+
+  finalize:
+    if: ${{ inputs.mode == 'full_render' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      chunks: ${{ steps.plan.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP package
+        run: |
+          unzip -o Aiden_K_Films_Tooth_Zinger_GitHub_Actions_Package.zip
+          cp -r aiden_k_films_tooth_zinger/. .
+      - name: Install deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6
+          python3 -m pip install --quiet --upgrade pillow numpy scipy
+      - uses: actions/cache@v4
+        id: cache-blender
+        with:
+          path: ~/blender
+          key: blender-${{ inputs.blender_version }}-linux-x64
+      - if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          VER="${{ inputs.blender_version }}"
+          MINOR="${VER%.*}"
+          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+      - run: echo "$HOME/blender" >> $GITHUB_PATH
+      - name: Install MPFB2
+        run: |
+          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${{ inputs.blender_version }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
+          curl -fsSL --retry 5 "$MPFB_URL" -o /tmp/mpfb.zip
+          blender --command extension install-file -r user_default -e /tmp/mpfb.zip
+          rm -f /tmp/mpfb.zip
+          TARGET_DATA="$HOME/.config/blender/${{ inputs.blender_version }}/extensions/.user/blender_org/mpfb/data"
+          if [ ! -d "$TARGET_DATA/clothes/male_casualsuit06" ]; then
+            ASSETS_URL=$(curl -fsSL "https://api.github.com/repos/makehumancommunity/mpfb2/releases/latest" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d.get('assets',[]) if 'system_assets' in a['name'].lower() and a['name'].endswith('.zip')))")
+            curl -fsSL --retry 5 "$ASSETS_URL" -o /tmp/mpfb_assets.zip
+            mkdir -p "$TARGET_DATA"
+            unzip -q -o /tmp/mpfb_assets.zip -d "$TARGET_DATA"
+            rm -f /tmp/mpfb_assets.zip
+          fi
+      - name: Build & finalize scene
+        run: |
+          mkdir -p gate_stills
+          echo "Approved via workflow_dispatch" > gate_stills/APPROVED.txt
+          python3 package/00_paint_tee.py
+          blender -b --factory-startup --python package/01_character.py
+          blender -b --python package/02_set.py
+          blender -b --python package/03_anatomy.py
+          blender -b --python package/04_animation.py
+          blender -b --python package/06_finalize.py
+      - id: plan
+        run: |
+          python3 - << 'EOF'
+          import json, os
+          total, n = 1231, 20
+          step = (total + n - 1) // n
+          chunks = [{"id": i, "range": f"{i*step+1}-{min(total,(i+1)*step)}"} for i in range(n) if i*step+1 <= total]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write("chunks=" + json.dumps(chunks) + "\n")
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finalized-blend
+          path: |
+            build/AidenKFilms_tooth_zinger_FINAL.blend
+            build/final_manifest.json
+            gate_stills/APPROVED.txt
+          retention-days: 7
+
+  render:
+    needs: finalize
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: ${{ fromJson(needs.finalize.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP package
+        run: |
+          unzip -o Aiden_K_Films_Tooth_Zinger_GitHub_Actions_Package.zip
+          cp -r aiden_k_films_tooth_zinger/. .
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6
+      - uses: actions/cache@v4
+        id: cache-blender
+        with:
+          path: ~/blender
+          key: blender-${{ inputs.blender_version }}-linux-x64
+      - if: steps.cache-blender.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          VER="${{ inputs.blender_version }}"
+          MINOR="${VER%.*}"
+          curl -fsSL --retry 5 --retry-delay 10 "https://download.blender.org/release/Blender${MINOR}/blender-${VER}-linux-x64.tar.xz" -o /tmp/blender.tar.xz
+          tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+          rm -f /tmp/blender.tar.xz
+      - uses: actions/download-artifact@v4
+        with:
+          name: finalized-blend
+      - run: ~/blender/blender -b build/AidenKFilms_tooth_zinger_FINAL.blend --python package/07_render_full.py -- "${{ matrix.chunk.range }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-chunk-${{ matrix.chunk.id }}
+          path: frames/f_*.png
+          retention-days: 7
+
+  assemble_and_release:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack ZIP package
+        run: |
+          unzip -o Aiden_K_Films_Tooth_Zinger_GitHub_Actions_Package.zip
+          cp -r aiden_k_films_tooth_zinger/. .
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-dejavu-core
+          python3 -m pip install --quiet --upgrade numpy scipy pillow
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-chunk-*
+          path: frames
+          merge-multiple: true
+      - run: |
+          COUNT=$(ls frames/f_*.png | wc -l)
+          test "$COUNT" -eq 1231
+          python3 assembly/prep.py
+          bash assembly/encode.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aiden_K_Films_Tooth_Zinger_Final_MP4
+          path: assembly/Aiden_K_Films_Tooth_Zinger_Final.mp4
+          retention-days: 30
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" assembly/Aiden_K_Films_Tooth_Zinger_Final.mp4 \
+            --title "Aiden k films - Tooth Zinger (1080x1920 30fps)" \
+            --notes-file TITLE-PACK.md
+            
