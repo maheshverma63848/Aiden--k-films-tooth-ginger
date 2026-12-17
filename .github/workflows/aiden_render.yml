@@ -64,20 +64,30 @@ jobs:
           tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
           rm -f /tmp/blender.tar.xz
       - run: echo "$HOME/blender" >> $GITHUB_PATH
-      - name: Install MPFB2
+      - name: Install MPFB2 & system assets
         run: |
-          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${{ inputs.blender_version }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
+          VER="${{ inputs.blender_version }}"
+          MINOR="${VER%.*}"
+          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${VER}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
           curl -fsSL --retry 5 "$MPFB_URL" -o /tmp/mpfb.zip
           blender --command extension install-file -r user_default -e /tmp/mpfb.zip
           rm -f /tmp/mpfb.zip
-          TARGET_DATA="$HOME/.config/blender/${{ inputs.blender_version }}/extensions/.user/blender_org/mpfb/data"
+          TARGET_DATA="$HOME/.config/blender/${MINOR}/extensions/.user/user_default/mpfb/data"
+          mkdir -p "$TARGET_DATA"
           if [ ! -d "$TARGET_DATA/clothes/male_casualsuit06" ]; then
-            ASSETS_URL=$(curl -fsSL "https://api.github.com/repos/makehumancommunity/mpfb2/releases/latest" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d.get('assets',[]) if 'system_assets' in a['name'].lower() and a['name'].endswith('.zip')))")
-            curl -fsSL --retry 5 "$ASSETS_URL" -o /tmp/mpfb_assets.zip
-            mkdir -p "$TARGET_DATA"
+            for URL in \
+              "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" \
+              "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip"; do
+              echo "Downloading MPFB assets from $URL ..."
+              if curl -fsSL -A "Mozilla/5.0" --retry 3 --retry-delay 5 "$URL" -o /tmp/mpfb_assets.zip; then
+                break
+              fi
+            done
+            test -s /tmp/mpfb_assets.zip
             unzip -q -o /tmp/mpfb_assets.zip -d "$TARGET_DATA"
             rm -f /tmp/mpfb_assets.zip
           fi
+          echo "MPFB2 assets ready in $TARGET_DATA"
       - name: Build & render gate stills
         env:
           WH3D_THREADS: "4"
@@ -140,20 +150,30 @@ jobs:
           tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
           rm -f /tmp/blender.tar.xz
       - run: echo "$HOME/blender" >> $GITHUB_PATH
-      - name: Install MPFB2
+      - name: Install MPFB2 & system assets
         run: |
-          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${{ inputs.blender_version }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
+          VER="${{ inputs.blender_version }}"
+          MINOR="${VER%.*}"
+          MPFB_URL=$(curl -fsSL "https://extensions.blender.org/api/v1/extensions/?blender_version=${VER}" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(x['archive_url'] for x in d['data'] if x['id']=='mpfb'))")
           curl -fsSL --retry 5 "$MPFB_URL" -o /tmp/mpfb.zip
           blender --command extension install-file -r user_default -e /tmp/mpfb.zip
           rm -f /tmp/mpfb.zip
-          TARGET_DATA="$HOME/.config/blender/${{ inputs.blender_version }}/extensions/.user/blender_org/mpfb/data"
+          TARGET_DATA="$HOME/.config/blender/${MINOR}/extensions/.user/user_default/mpfb/data"
+          mkdir -p "$TARGET_DATA"
           if [ ! -d "$TARGET_DATA/clothes/male_casualsuit06" ]; then
-            ASSETS_URL=$(curl -fsSL "https://api.github.com/repos/makehumancommunity/mpfb2/releases/latest" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d.get('assets',[]) if 'system_assets' in a['name'].lower() and a['name'].endswith('.zip')))")
-            curl -fsSL --retry 5 "$ASSETS_URL" -o /tmp/mpfb_assets.zip
-            mkdir -p "$TARGET_DATA"
+            for URL in \
+              "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" \
+              "https://files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip"; do
+              echo "Downloading MPFB assets from $URL ..."
+              if curl -fsSL -A "Mozilla/5.0" --retry 3 --retry-delay 5 "$URL" -o /tmp/mpfb_assets.zip; then
+                break
+              fi
+            done
+            test -s /tmp/mpfb_assets.zip
             unzip -q -o /tmp/mpfb_assets.zip -d "$TARGET_DATA"
             rm -f /tmp/mpfb_assets.zip
           fi
+          echo "MPFB2 assets ready in $TARGET_DATA"
       - name: Build & finalize scene
         run: |
           mkdir -p gate_stills
